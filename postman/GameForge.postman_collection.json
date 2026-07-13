@@ -1,0 +1,940 @@
+{
+  "info": {
+    "name": "GameForge Studios - TP Arquitectura",
+    "description": "Colección de endpoints del TP: ABM de Persona, Juego y Nivel, validación entre microservicios, reportes de personal y seguridad con JWT.\n\nAntes de correr:\n1. Levantar staff-service (puerto 8082)\n2. Levantar game-service (puerto 8081)\n\nLa colección se puede correr entera con el Collection Runner. El login va primero y guarda el token; el resto de los requests lo heredan.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "staffUrl", "value": "http://localhost:8082", "type": "string" },
+    { "key": "gameUrl", "value": "http://localhost:8081", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "personaId", "value": "", "type": "string" },
+    { "key": "juegoId", "value": "", "type": "string" },
+    { "key": "nivelId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0. Seguridad (JWT)",
+      "description": "Login y control de acceso. Protegidos: escrituras (POST/PUT/DELETE) y reportes de personal. Públicos: login y consultas (GET).",
+      "item": [
+        {
+          "name": "Crear persona sin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('El cuerpo indica que falta autenticacion', () => {",
+                  "    pm.expect(pm.response.json().error).to.eql('Unauthorized');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Sin\",\n    \"apellido\": \"Token\",\n    \"email\": \"sin.token@gameforge.com\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/personas", "host": ["{{staffUrl}}"], "path": ["api", "personas"] }
+          }
+        },
+        {
+          "name": "Consultar reporte sin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 401 Unauthorized', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/reportes/juegos-dirigidos?anio=2023",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "reportes", "juegos-dirigidos"],
+              "query": [{ "key": "anio", "value": "2023" }]
+            }
+          }
+        },
+        {
+          "name": "Listar juegos sin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 200 OK: las consultas son publicas', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/juegos", "host": ["{{gameUrl}}"], "path": ["api", "juegos"] }
+          }
+        },
+        {
+          "name": "Login con credenciales incorrectas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Informa credenciales incorrectas', () => {",
+                  "    pm.expect(pm.response.json().mensaje).to.include('Usuario o contraseña incorrectos');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"usuario\": \"admin\",\n    \"password\": \"contrasena-incorrecta\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/auth/login", "host": ["{{staffUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve un token de tipo Bearer', () => {",
+                  "    pm.expect(pm.response.json().tipo).to.eql('Bearer');",
+                  "    pm.expect(pm.response.json().token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"usuario\": \"admin\",\n    \"password\": \"admin123\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/auth/login", "host": ["{{staffUrl}}"], "path": ["api", "auth", "login"] },
+            "description": "Guarda el token en la variable {{token}}. El resto de la colección lo envía automáticamente en el header Authorization."
+          }
+        },
+        {
+          "name": "Crear juego con un token alterado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 401 Unauthorized: la firma no es valida', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiJoYWNrZXIiLCJleHAiOjk5OTk5OTk5OTl9.firma-invalida" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"titulo\": \"Token Alterado\",\n    \"anioLanzamiento\": 2025,\n    \"directorId\": 1\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/juegos", "host": ["{{gameUrl}}"], "path": ["api", "juegos"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. ABM Personas (staff-service)",
+      "item": [
+        {
+          "name": "Listar personas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve al menos las 6 personas del CSV', () => {",
+                  "    pm.expect(pm.response.json().length).to.be.at.least(6);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{staffUrl}}/api/personas", "host": ["{{staffUrl}}"], "path": ["api", "personas"] }
+          }
+        },
+        {
+          "name": "Crear persona",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Incluye el header Location del recurso creado', () => {",
+                  "    pm.expect(pm.response.headers.get('Location')).to.include('/api/personas/');",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('personaId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Julia\",\n    \"apellido\": \"Ramirez\",\n    \"email\": \"julia.ramirez.{{$timestamp}}@gameforge.com\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/personas", "host": ["{{staffUrl}}"], "path": ["api", "personas"] },
+            "description": "El email incluye un timestamp para poder correr la colección varias veces sin repetir el email."
+          }
+        },
+        {
+          "name": "Obtener persona por id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve la persona creada', () => {",
+                  "    pm.expect(pm.response.json().nombre).to.eql('Julia');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{staffUrl}}/api/personas/{{personaId}}", "host": ["{{staffUrl}}"], "path": ["api", "personas", "{{personaId}}"] }
+          }
+        },
+        {
+          "name": "Buscar persona por email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve la persona con ese email', () => {",
+                  "    pm.expect(pm.response.json().nombre).to.eql('Ana');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/personas/buscar?email=ana.torres@gameforge.com",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "personas", "buscar"],
+              "query": [{ "key": "email", "value": "ana.torres@gameforge.com" }]
+            }
+          }
+        },
+        {
+          "name": "Actualizar persona",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('El apellido quedo actualizado', () => {",
+                  "    pm.expect(pm.response.json().apellido).to.eql('Ramirez Sosa');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Julia\",\n    \"apellido\": \"Ramirez Sosa\",\n    \"email\": \"julia.ramirez.{{$timestamp}}@gameforge.com\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/personas/{{personaId}}", "host": ["{{staffUrl}}"], "path": ["api", "personas", "{{personaId}}"] }
+          }
+        },
+        {
+          "name": "Crear persona con un email ya existente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Informa que el email ya esta en uso', () => {",
+                  "    pm.expect(pm.response.json().mensaje).to.include('Ya existe una persona');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Repetida\",\n    \"apellido\": \"Torres\",\n    \"email\": \"ana.torres@gameforge.com\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/personas", "host": ["{{staffUrl}}"], "path": ["api", "personas"] }
+          }
+        },
+        {
+          "name": "Crear persona con datos invalidos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Informa los errores de nombre y email', () => {",
+                  "    const errores = pm.response.json().errores;",
+                  "    pm.expect(errores).to.have.property('nombre');",
+                  "    pm.expect(errores).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"\",\n    \"apellido\": \"Test\",\n    \"email\": \"esto-no-es-un-email\"\n}"
+            },
+            "url": { "raw": "{{staffUrl}}/api/personas", "host": ["{{staffUrl}}"], "path": ["api", "personas"] }
+          }
+        },
+        {
+          "name": "Obtener persona inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 404 Not Found', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{staffUrl}}/api/personas/9999", "host": ["{{staffUrl}}"], "path": ["api", "personas", "9999"] }
+          }
+        },
+        {
+          "name": "Eliminar persona",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.test('La respuesta no tiene cuerpo', () => pm.expect(pm.response.text()).to.be.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{staffUrl}}/api/personas/{{personaId}}", "host": ["{{staffUrl}}"], "path": ["api", "personas", "{{personaId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. ABM Juegos (game-service)",
+      "item": [
+        {
+          "name": "Listar juegos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve al menos los 4 juegos del CSV', () => {",
+                  "    pm.expect(pm.response.json().length).to.be.at.least(4);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/juegos", "host": ["{{gameUrl}}"], "path": ["api", "juegos"] }
+          }
+        },
+        {
+          "name": "Crear juego",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.collectionVariables.set('juegoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"titulo\": \"Cronicas del Vacio\",\n    \"anioLanzamiento\": 2025,\n    \"directorId\": 1\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/juegos", "host": ["{{gameUrl}}"], "path": ["api", "juegos"] },
+            "description": "El directorId 1 corresponde a Ana Torres. game-service consulta a staff-service para verificar que la persona exista antes de guardar."
+          }
+        },
+        {
+          "name": "Obtener juego por id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/juegos/{{juegoId}}", "host": ["{{gameUrl}}"], "path": ["api", "juegos", "{{juegoId}}"] }
+          }
+        },
+        {
+          "name": "Actualizar juego",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('El anio quedo actualizado', () => {",
+                  "    pm.expect(pm.response.json().anioLanzamiento).to.eql(2026);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"titulo\": \"Cronicas del Vacio\",\n    \"anioLanzamiento\": 2026,\n    \"directorId\": 1\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/juegos/{{juegoId}}", "host": ["{{gameUrl}}"], "path": ["api", "juegos", "{{juegoId}}"] }
+          }
+        },
+        {
+          "name": "Crear juego con un director inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Informa que la persona no existe', () => {",
+                  "    pm.expect(pm.response.json().mensaje).to.include('No existe la persona');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"titulo\": \"Director Inexistente\",\n    \"anioLanzamiento\": 2024,\n    \"directorId\": 999\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/juegos", "host": ["{{gameUrl}}"], "path": ["api", "juegos"] },
+            "description": "La persona 999 no existe en staff-service. Como no hay foreign key entre las dos bases, la verificación se hace por HTTP antes de guardar."
+          }
+        },
+        {
+          "name": "Obtener juego inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 404 Not Found', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/juegos/9999", "host": ["{{gameUrl}}"], "path": ["api", "juegos", "9999"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. ABM Niveles (game-service)",
+      "item": [
+        {
+          "name": "Listar niveles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve al menos los 7 niveles del CSV', () => {",
+                  "    pm.expect(pm.response.json().length).to.be.at.least(7);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/niveles", "host": ["{{gameUrl}}"], "path": ["api", "niveles"] }
+          }
+        },
+        {
+          "name": "Listar niveles de un juego",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('El juego 1 tiene 2 niveles', () => {",
+                  "    pm.expect(pm.response.json().length).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gameUrl}}/api/niveles?juegoId=1",
+              "host": ["{{gameUrl}}"],
+              "path": ["api", "niveles"],
+              "query": [{ "key": "juegoId", "value": "1" }]
+            }
+          }
+        },
+        {
+          "name": "Crear nivel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Registra los disenadores 2 y 3', () => {",
+                  "    pm.expect(pm.response.json().disenadorIds).to.eql([2, 3]);",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('nivelId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Puerta Dimensional\",\n    \"cantidadDesafios\": 14,\n    \"juegoId\": {{juegoId}},\n    \"testerId\": 4,\n    \"disenadorIds\": [2, 3]\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles", "host": ["{{gameUrl}}"], "path": ["api", "niveles"] },
+            "description": "El tester y los diseñadores se verifican contra staff-service antes de guardar."
+          }
+        },
+        {
+          "name": "Actualizar nivel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Los disenadores quedan en 3 y 5', () => {",
+                  "    pm.expect(pm.response.json().disenadorIds).to.eql([3, 5]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Puerta Dimensional\",\n    \"cantidadDesafios\": 16,\n    \"juegoId\": {{juegoId}},\n    \"testerId\": 4,\n    \"disenadorIds\": [3, 5]\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles/{{nivelId}}", "host": ["{{gameUrl}}"], "path": ["api", "niveles", "{{nivelId}}"] }
+          }
+        },
+        {
+          "name": "Crear nivel sin disenadores",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Informa que falta al menos un disenador', () => {",
+                  "    pm.expect(pm.response.json().errores).to.have.property('disenadorIds');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Sin Disenadores\",\n    \"cantidadDesafios\": 5,\n    \"juegoId\": {{juegoId}},\n    \"testerId\": 4,\n    \"disenadorIds\": []\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles", "host": ["{{gameUrl}}"], "path": ["api", "niveles"] }
+          }
+        },
+        {
+          "name": "Crear nivel con un tester inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Informa que la persona no existe', () => {",
+                  "    pm.expect(pm.response.json().mensaje).to.include('No existe la persona');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Tester Inexistente\",\n    \"cantidadDesafios\": 5,\n    \"juegoId\": {{juegoId}},\n    \"testerId\": 888,\n    \"disenadorIds\": [2]\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles", "host": ["{{gameUrl}}"], "path": ["api", "niveles"] }
+          }
+        },
+        {
+          "name": "Crear nivel en un juego inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 404 Not Found', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Juego Inexistente\",\n    \"cantidadDesafios\": 5,\n    \"juegoId\": 9999,\n    \"testerId\": 4,\n    \"disenadorIds\": [2]\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles", "host": ["{{gameUrl}}"], "path": ["api", "niveles"] },
+            "description": "El juego vive en la misma base que el nivel, así que la verificación es contra la base y devuelve 404. El tester vive en la otra base y devuelve 409."
+          }
+        },
+        {
+          "name": "Mover un nivel a otro juego",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Informa que el nivel no puede cambiar de juego', () => {",
+                  "    pm.expect(pm.response.json().mensaje).to.include('no puede cambiar de juego');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"nombre\": \"Puerta Dimensional\",\n    \"cantidadDesafios\": 16,\n    \"juegoId\": 1,\n    \"testerId\": 4,\n    \"disenadorIds\": [3, 5]\n}"
+            },
+            "url": { "raw": "{{gameUrl}}/api/niveles/{{nivelId}}", "host": ["{{gameUrl}}"], "path": ["api", "niveles", "{{nivelId}}"] }
+          }
+        },
+        {
+          "name": "Eliminar nivel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 204 No Content', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/niveles/{{nivelId}}", "host": ["{{gameUrl}}"], "path": ["api", "niveles", "{{nivelId}}"] }
+          }
+        },
+        {
+          "name": "Eliminar juego",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Devuelve 204 No Content', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{gameUrl}}/api/juegos/{{juegoId}}", "host": ["{{gameUrl}}"], "path": ["api", "juegos", "{{juegoId}}"] },
+            "description": "Al borrar el juego se borran también sus niveles y sus diseñadores, por el cascade. Deja la base como estaba antes de la corrida."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Reportes de personal (staff-service)",
+      "item": [
+        {
+          "name": "Juegos dirigidos en 2023",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Ana Torres dirigio 2 juegos', () => {",
+                  "    const ana = pm.response.json().find(l => l.nombre === 'Ana');",
+                  "    pm.expect(ana.cantidad).to.eql(2);",
+                  "});",
+                  "pm.test('Cada linea incluye nombre, apellido y email', () => {",
+                  "    pm.expect(pm.response.json()[0]).to.have.property('apellido');",
+                  "    pm.expect(pm.response.json()[0]).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/reportes/juegos-dirigidos?anio=2023",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "reportes", "juegos-dirigidos"],
+              "query": [{ "key": "anio", "value": "2023" }]
+            }
+          }
+        },
+        {
+          "name": "Desafios revisados en 2023",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Martin Paredes reviso 30 desafios', () => {",
+                  "    const martin = pm.response.json().find(l => l.nombre === 'Martin');",
+                  "    pm.expect(martin.cantidad).to.eql(30);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/reportes/desafios-revisados?anio=2023",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "reportes", "desafios-revisados"],
+              "query": [{ "key": "anio", "value": "2023" }]
+            }
+          }
+        },
+        {
+          "name": "Juegos como disenador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Carlos Ruiz participo en 3 juegos', () => {",
+                  "    const carlos = pm.response.json().find(l => l.nombre === 'Carlos');",
+                  "    pm.expect(carlos.cantidad).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/reportes/juegos-como-disenador",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "reportes", "juegos-como-disenador"]
+            },
+            "description": "Carlos diseñó 4 niveles, pero dos pertenecen al mismo juego. El reporte cuenta juegos distintos, por eso da 3."
+          }
+        },
+        {
+          "name": "Juegos dirigidos en un anio sin juegos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve una lista vacia', () => {",
+                  "    pm.expect(pm.response.json()).to.be.an('array').that.is.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{staffUrl}}/api/reportes/juegos-dirigidos?anio=1999",
+              "host": ["{{staffUrl}}"],
+              "path": ["api", "reportes", "juegos-dirigidos"],
+              "query": [{ "key": "anio", "value": "1999" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. API interna de reportes (game-service)",
+      "description": "Endpoints que consume staff-service por Feign para armar los reportes. Devuelven los conteos por id de persona, sin datos personales.",
+      "item": [
+        {
+          "name": "Conteo de juegos dirigidos en 2023",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve personaId y cantidad, sin datos personales', () => {",
+                  "    const linea = pm.response.json()[0];",
+                  "    pm.expect(linea).to.have.property('personaId');",
+                  "    pm.expect(linea).to.have.property('cantidad');",
+                  "    pm.expect(linea).to.not.have.property('nombre');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gameUrl}}/api/reportes/juegos-dirigidos?anio=2023",
+              "host": ["{{gameUrl}}"],
+              "path": ["api", "reportes", "juegos-dirigidos"],
+              "query": [{ "key": "anio", "value": "2023" }]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
